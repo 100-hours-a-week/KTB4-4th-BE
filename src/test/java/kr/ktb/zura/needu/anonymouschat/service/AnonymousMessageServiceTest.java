@@ -394,7 +394,7 @@ class AnonymousMessageServiceTest {
                 .willReturn(List.of(myMessage, partnerMessage));
 
         CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::clientMessageId)
                 .containsExactly(myMessage.getClientMessageId(), null);

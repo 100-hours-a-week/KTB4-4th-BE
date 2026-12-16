@@ -323,10 +323,10 @@ class AnonymousChatControllerTest {
                 USER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 50, 100L)))
                 .willReturn(new AnonymousMessageListResponse("지호", AnonymousRoomStatus.ACTIVE, null, null,
                         new CursorPageResponse<>(List.of(
-                                new AnonymousMessageSummaryResponse(101L, AnonymousMessageSender.OTHER, "안녕하세요", 0,
-                                        OffsetDateTime.parse("2026-10-24T09:59:00+09:00")),
-                                new AnonymousMessageSummaryResponse(102L, AnonymousMessageSender.ME, "반가워요", 1,
-                                        OffsetDateTime.parse("2026-10-24T10:00:00+09:00"))
+                                new AnonymousMessageSummaryResponse(101L, null, AnonymousMessageSender.OTHER,
+                                        "안녕하세요", 0, OffsetDateTime.parse("2026-10-24T09:59:00+09:00")),
+                                new AnonymousMessageSummaryResponse(102L, CLIENT_MESSAGE_ID, AnonymousMessageSender.ME,
+                                        "반가워요", 1, OffsetDateTime.parse("2026-10-24T10:00:00+09:00"))
                         ), null, true)));
 
         mockMvc.perform(get(MESSAGES_URL, ROOM_ID)
