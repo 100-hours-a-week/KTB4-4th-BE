@@ -2,6 +2,7 @@ package kr.ktb.zura.needu.anonymouschat.controller;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import kr.ktb.zura.needu.anonymouschat.dto.request.AnonymousMessageSearchCondition;
 import kr.ktb.zura.needu.anonymouschat.dto.request.AnonymousRoomSearchCondition;
@@ -65,6 +66,7 @@ class AnonymousChatControllerTest {
     private static final Long PRODUCT_ID = 10L;
     private static final Long ROOM_ID = 1L;
     private static final Long MESSAGE_ID = 501L;
+    private static final UUID CLIENT_MESSAGE_ID = UUID.fromString("3f2b8c1e-7a4d-4e6b-9c2a-1d5e8f0a7b34");
     private static final String ROOM_URL = "/api/v1/anonymous-chats/{roomId}";
     private static final String ROOMS_URL = "/api/v1/anonymous-chats";
     private static final String CREATE_URL = "/api/v1/anonymous-chats";
@@ -260,9 +262,9 @@ class AnonymousChatControllerTest {
                 new AnonymousMessageListResponse("익명의 수달", AnonymousRoomStatus.ENDED,
                         AnonymousRoomEndedReason.PARTNER_LEFT, OffsetDateTime.parse("2026-10-25T17:30:00+09:00"),
                         new CursorPageResponse<>(List.of(
-                        new AnonymousMessageSummaryResponse(101L, AnonymousMessageSender.ME, "안녕하세요", 1,
-                                OffsetDateTime.parse("2026-10-24T10:00:00+09:00")),
-                        new AnonymousMessageSummaryResponse(100L, AnonymousMessageSender.OTHER, "반가워요", 0,
+                        new AnonymousMessageSummaryResponse(101L, CLIENT_MESSAGE_ID, AnonymousMessageSender.ME,
+                                "안녕하세요", 1, OffsetDateTime.parse("2026-10-24T10:00:00+09:00")),
+                        new AnonymousMessageSummaryResponse(100L, null, AnonymousMessageSender.OTHER, "반가워요", 0,
                                 OffsetDateTime.parse("2026-10-24T09:59:00+09:00"))
                 ), "next-cursor", true)));
 
@@ -277,10 +279,12 @@ class AnonymousChatControllerTest {
                 .andExpect(jsonPath("$.data.endedReason").value("PARTNER_LEFT"))
                 .andExpect(jsonPath("$.data.endedAt").value("2026-10-25T17:30:00+09:00"))
                 .andExpect(jsonPath("$.data.items[0].messageId").value(101))
+                .andExpect(jsonPath("$.data.items[0].clientMessageId").value(CLIENT_MESSAGE_ID.toString()))
                 .andExpect(jsonPath("$.data.items[0].sender").value("ME"))
                 .andExpect(jsonPath("$.data.items[0].content").value("안녕하세요"))
                 .andExpect(jsonPath("$.data.items[0].unreadCount").value(1))
                 .andExpect(jsonPath("$.data.items[0].sentAt").value("2026-10-24T10:00:00+09:00"))
+                .andExpect(jsonPath("$.data.items[1].clientMessageId").isEmpty())
                 .andExpect(jsonPath("$.data.items[1].sender").value("OTHER"))
                 .andExpect(jsonPath("$.data.items[1].unreadCount").value(0))
                 .andExpect(jsonPath("$.nextCursor").value("next-cursor"))
