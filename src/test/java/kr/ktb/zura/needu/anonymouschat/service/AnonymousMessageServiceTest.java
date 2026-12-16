@@ -386,6 +386,21 @@ class AnonymousMessageServiceTest {
     }
 
     @Test
+    void mixedSenders_findAllMessages_exposesClientMessageIdOnlyForMyMessages() {
+        AnonymousRoom room = givenParticipatingRoom(QUESTIONER_ID);
+        AnonymousMessage myMessage = message(room, 102L, QUESTIONER_ID);
+        AnonymousMessage partnerMessage = message(room, 101L, RECIPIENT_ID);
+        given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(21)))
+                .willReturn(List.of(myMessage, partnerMessage));
+
+        CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+
+        assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::clientMessageId)
+                .containsExactly(myMessage.getClientMessageId(), null);
+    }
+
+    @Test
     void lastPage_findAllMessages_returnsWithoutNextCursor() {
         AnonymousRoom room = givenParticipatingRoom(QUESTIONER_ID);
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(3)))
