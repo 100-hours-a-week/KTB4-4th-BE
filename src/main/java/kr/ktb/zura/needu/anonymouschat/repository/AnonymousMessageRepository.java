@@ -66,4 +66,18 @@ public interface AnonymousMessageRepository extends JpaRepository<AnonymousMessa
             @Param("cursorMessageId") Long cursorMessageId,
             Limit limit
     );
+
+    @Query("""
+            select message
+            from AnonymousMessage message
+            where message.room.id = :roomId
+              and message.deletedAt is null
+              and message.id > :afterMessageId
+            order by message.id asc
+            """)
+    List<AnonymousMessage> findAllAfterByRoomId(
+            @Param("roomId") Long roomId,
+            @Param("afterMessageId") Long afterMessageId,
+            Limit limit
+    );
 }

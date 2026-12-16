@@ -70,6 +70,43 @@ class AnonymousMessageRepositoryTest {
         assertThat(messages).extracting(AnonymousMessage::getId).doesNotContain(first.getId());
     }
 
+    @Test
+    void messagesInRooms_findAllAfterByRoomId_returnsOnlyNewerRoomMessagesOldestFirst() {
+        AnonymousRoom room = persistRoom();
+        AnonymousRoom otherRoom = persistRoom();
+        AnonymousMessage first = persistMessage(room, "첫 메시지");
+        AnonymousMessage after = persistMessage(room, "기준 메시지");
+        persistMessage(otherRoom, "다른 방 메시지");
+        AnonymousMessage deleted = persistMessage(room, "삭제된 메시지");
+        ReflectionTestUtils.setField(deleted, "deletedAt", LocalDateTime.of(2026, 10, 24, 1, 0));
+        entityManager.persistAndFlush(deleted);
+        AnonymousMessage second = persistMessage(room, "두 번째 메시지");
+        AnonymousMessage third = persistMessage(room, "세 번째 메시지");
+
+        List<AnonymousMessage> messages = anonymousMessageRepository.findAllAfterByRoomId(
+                room.getId(), after.getId(), Limit.of(10));
+
+        assertThat(messages).extracting(AnonymousMessage::getId)
+                .containsExactly(second.getId(), third.getId());
+        assertThat(messages).extracting(AnonymousMessage::getId)
+                .doesNotContain(first.getId(), after.getId());
+    }
+
+    @Test
+    void afterMessageIdAndLimit_findAllAfterByRoomId_returnsNextMessagesWithinLimit() {
+        AnonymousRoom room = persistRoom();
+        AnonymousMessage first = persistMessage(room, "첫 메시지");
+        AnonymousMessage second = persistMessage(room, "두 번째 메시지");
+        AnonymousMessage third = persistMessage(room, "세 번째 메시지");
+        persistMessage(room, "네 번째 메시지");
+
+        List<AnonymousMessage> messages = anonymousMessageRepository.findAllAfterByRoomId(
+                room.getId(), first.getId(), Limit.of(2));
+
+        assertThat(messages).extracting(AnonymousMessage::getId)
+                .containsExactly(second.getId(), third.getId());
+    }
+
     private AnonymousMessage persistMessage(AnonymousRoom room, String content) {
         return entityManager.persistAndFlush(new AnonymousMessage(room, 1L, UUID.randomUUID(), content));
     }
