@@ -105,11 +105,18 @@ public class AnonymousMessageService {
 
     private CursorPageResponse<AnonymousMessageSummaryResponse> findMessagePage(
             Long userId, AnonymousRoom room, AnonymousMessageSearchCondition condition) {
-        List<AnonymousMessage> messages = findLatestMessages(room.getId(), condition.cursor(), condition.size() + 1);
+
+        boolean isLatestDirection = condition.afterMessageId() != null;
+        List<AnonymousMessage> messages = isLatestDirection
+                ? anonymousMessageRepository.findAllAfterByRoomId(
+                        room.getId(), condition.afterMessageId(), Limit.of(condition.size() + 1))
+                : findLatestMessages(room.getId(), condition.cursor(), condition.size() + 1);
         boolean hasNext = messages.size() > condition.size();
         List<AnonymousMessage> pageMessages = hasNext ? messages.subList(0, condition.size()) : messages;
 
-        String nextCursor = hasNext ? AnonymousMessageCursor.from(pageMessages.getLast()).encode() : null;
+        String nextCursor = hasNext && !isLatestDirection
+                ? AnonymousMessageCursor.from(pageMessages.getLast()).encode()
+                : null;
         return new CursorPageResponse<>(toMessageResponses(userId, room, pageMessages), nextCursor, hasNext);
     }
 

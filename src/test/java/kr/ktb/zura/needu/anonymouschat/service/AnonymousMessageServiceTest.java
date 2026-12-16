@@ -375,7 +375,7 @@ class AnonymousMessageServiceTest {
                 message(room, 101L, QUESTIONER_ID)));
 
         CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 2));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 2, null));
 
         verify(userService).validateActiveUser(QUESTIONER_ID);
         assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::messageId).containsExactly(103L, 102L);
@@ -392,7 +392,7 @@ class AnonymousMessageServiceTest {
                 .willReturn(List.of(message(room, 101L, QUESTIONER_ID)));
 
         CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 2));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 2, null));
 
         assertThat(page.items()).hasSize(1);
         assertThat(page.hasNext()).isFalse();
@@ -406,7 +406,7 @@ class AnonymousMessageServiceTest {
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, 101L, Limit.of(21))).willReturn(List.of());
 
         CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(cursor, 20));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(cursor, 20, null));
 
         assertThat(page.items()).isEmpty();
         assertThat(page.hasNext()).isFalse();
@@ -422,7 +422,7 @@ class AnonymousMessageServiceTest {
                 message(room, 102L, RECIPIENT_ID)));
 
         CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
-                RECIPIENT_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                RECIPIENT_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::unreadCount)
                 .containsExactly(1, 0, 0);
@@ -436,10 +436,55 @@ class AnonymousMessageServiceTest {
                 message(room, 101L, QUESTIONER_ID)));
 
         CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::unreadCount)
                 .containsExactly(0, 1);
+    }
+
+    @Test
+    void afterMessageIdWithMoreMessagesThanSize_findAllMessages_returnsAscendingPageWithoutNextCursor() {
+        AnonymousRoom room = givenParticipatingRoom(QUESTIONER_ID);
+        given(anonymousMessageRepository.findAllAfterByRoomId(ROOM_ID, 100L, Limit.of(3))).willReturn(List.of(
+                message(room, 101L, QUESTIONER_ID),
+                message(room, 102L, RECIPIENT_ID),
+                message(room, 103L, QUESTIONER_ID)));
+
+        CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 2, 100L));
+
+        assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::messageId).containsExactly(101L, 102L);
+        assertThat(page.hasNext()).isTrue();
+        assertThat(page.nextCursor()).isNull();
+        verify(anonymousMessageRepository, never()).findAllLatestByRoomId(anyLong(), any(), any());
+    }
+
+    @Test
+    void afterMessageIdLastPage_findAllMessages_returnsWithoutNext() {
+        AnonymousRoom room = givenParticipatingRoom(QUESTIONER_ID);
+        given(anonymousMessageRepository.findAllAfterByRoomId(ROOM_ID, 100L, Limit.of(3)))
+                .willReturn(List.of(message(room, 101L, QUESTIONER_ID), message(room, 102L, RECIPIENT_ID)));
+
+        CursorPageResponse<AnonymousMessageSummaryResponse> page = findMessagePage(
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 2, 100L));
+
+        assertThat(page.items()).extracting(AnonymousMessageSummaryResponse::messageId).containsExactly(101L, 102L);
+        assertThat(page.hasNext()).isFalse();
+        assertThat(page.nextCursor()).isNull();
+    }
+
+    @Test
+    void afterMessageIdNonParticipant_findAllMessages_throwsForbiddenWithoutQueryingMessages() {
+        given(anonymousChatService.findParticipatingRoom(QUESTIONER_ID, ROOM_ID))
+                .willThrow(new BusinessException(AnonymousChatErrorCode.ANONYMOUS_CHAT_ROOM_FORBIDDEN));
+
+        assertThatThrownBy(() -> anonymousMessageService.findAllMessages(
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, 100L)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(AnonymousChatErrorCode.ANONYMOUS_CHAT_ROOM_FORBIDDEN);
+
+        verifyNoInteractions(anonymousMessageRepository);
     }
 
     @Test
@@ -447,7 +492,7 @@ class AnonymousMessageServiceTest {
         givenParticipatingRoom(QUESTIONER_ID);
 
         assertThatThrownBy(() -> anonymousMessageService.findAllMessages(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition("not-base64!!", 20)))
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition("not-base64!!", 20, null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.COMMON_INVALID_REQUEST);
@@ -461,7 +506,7 @@ class AnonymousMessageServiceTest {
                 .willThrow(new BusinessException(AnonymousChatErrorCode.ANONYMOUS_CHAT_ROOM_FORBIDDEN));
 
         assertThatThrownBy(() -> anonymousMessageService.findAllMessages(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20)))
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(AnonymousChatErrorCode.ANONYMOUS_CHAT_ROOM_FORBIDDEN);
@@ -475,7 +520,7 @@ class AnonymousMessageServiceTest {
                 .given(userService).validateActiveUser(QUESTIONER_ID);
 
         assertThatThrownBy(() -> anonymousMessageService.findAllMessages(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20)))
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(UserErrorCode.USER_BLOCKED);
@@ -490,7 +535,7 @@ class AnonymousMessageServiceTest {
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(21))).willReturn(List.of());
 
         AnonymousMessageListResponse response = anonymousMessageService.findAllMessages(
-                RECIPIENT_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                RECIPIENT_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(response.targetName()).isEqualTo("익명의 수달");
     }
@@ -502,7 +547,7 @@ class AnonymousMessageServiceTest {
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(21))).willReturn(List.of());
 
         AnonymousMessageListResponse response = anonymousMessageService.findAllMessages(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(response.targetName()).isEqualTo("지호");
     }
@@ -513,7 +558,7 @@ class AnonymousMessageServiceTest {
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(21))).willReturn(List.of());
 
         AnonymousMessageListResponse response = anonymousMessageService.findAllMessages(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(response.roomStatus()).isEqualTo(AnonymousRoomStatus.ACTIVE);
         assertThat(response.endedReason()).isNull();
@@ -527,7 +572,7 @@ class AnonymousMessageServiceTest {
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(21))).willReturn(List.of());
 
         AnonymousMessageListResponse response = anonymousMessageService.findAllMessages(
-                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                QUESTIONER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(response.roomStatus()).isEqualTo(AnonymousRoomStatus.ENDED);
         assertThat(response.endedReason()).isEqualTo(AnonymousRoomEndedReason.ME_LEFT);
@@ -541,7 +586,7 @@ class AnonymousMessageServiceTest {
         given(anonymousMessageRepository.findAllLatestByRoomId(ROOM_ID, null, Limit.of(21))).willReturn(List.of());
 
         AnonymousMessageListResponse response = anonymousMessageService.findAllMessages(
-                RECIPIENT_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20));
+                RECIPIENT_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null));
 
         assertThat(response.roomStatus()).isEqualTo(AnonymousRoomStatus.ENDED);
         assertThat(response.endedReason()).isEqualTo(AnonymousRoomEndedReason.PARTNER_LEFT);
