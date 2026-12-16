@@ -255,7 +255,7 @@ class AnonymousChatControllerTest {
 
     @Test
     void validCondition_findAllMessages_returnsCursorResponse() throws Exception {
-        AnonymousMessageSearchCondition condition = new AnonymousMessageSearchCondition("cursor", 2);
+        AnonymousMessageSearchCondition condition = new AnonymousMessageSearchCondition("cursor", 2, null);
         given(anonymousMessageService.findAllMessages(USER_ID, ROOM_ID, condition)).willReturn(
                 new AnonymousMessageListResponse("익명의 수달", AnonymousRoomStatus.ENDED,
                         AnonymousRoomEndedReason.PARTNER_LEFT, OffsetDateTime.parse("2026-10-25T17:30:00+09:00"),
@@ -289,7 +289,7 @@ class AnonymousChatControllerTest {
 
     @Test
     void sizeMissing_findAllMessages_usesDefaultSize() throws Exception {
-        given(anonymousMessageService.findAllMessages(USER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20)))
+        given(anonymousMessageService.findAllMessages(USER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 20, null)))
                 .willReturn(new AnonymousMessageListResponse("지호", AnonymousRoomStatus.ACTIVE, null, null,
                         new CursorPageResponse<>(List.of(), null, false)));
 
@@ -309,6 +309,62 @@ class AnonymousChatControllerTest {
                         .param("size", "51")
                         .with(authenticatedUser()))
                 .andExpect(status().isUnprocessableContent());
+
+        verifyNoInteractions(anonymousMessageService);
+    }
+
+    @Test
+    void afterMessageId_findAllMessages_returnsResponseWithoutNextCursor() throws Exception {
+        given(anonymousMessageService.findAllMessages(
+                USER_ID, ROOM_ID, new AnonymousMessageSearchCondition(null, 50, 100L)))
+                .willReturn(new AnonymousMessageListResponse("지호", AnonymousRoomStatus.ACTIVE, null, null,
+                        new CursorPageResponse<>(List.of(
+                                new AnonymousMessageSummaryResponse(101L, AnonymousMessageSender.OTHER, "안녕하세요", 0,
+                                        OffsetDateTime.parse("2026-10-24T09:59:00+09:00")),
+                                new AnonymousMessageSummaryResponse(102L, AnonymousMessageSender.ME, "반가워요", 1,
+                                        OffsetDateTime.parse("2026-10-24T10:00:00+09:00"))
+                        ), null, true)));
+
+        mockMvc.perform(get(MESSAGES_URL, ROOM_ID)
+                        .param("afterMessageId", "100")
+                        .param("size", "50")
+                        .with(authenticatedUser()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].messageId").value(101))
+                .andExpect(jsonPath("$.data.items[1].messageId").value(102))
+                .andExpect(jsonPath("$.nextCursor").isEmpty())
+                .andExpect(jsonPath("$.hasNext").value(true));
+    }
+
+    @Test
+    void cursorWithAfterMessageId_findAllMessages_returnsUnprocessableContent() throws Exception {
+        mockMvc.perform(get(MESSAGES_URL, ROOM_ID)
+                        .param("cursor", "cursor")
+                        .param("afterMessageId", "100")
+                        .with(authenticatedUser()))
+                .andExpect(status().isUnprocessableContent());
+
+        verifyNoInteractions(anonymousMessageService);
+    }
+
+    @Test
+    void afterMessageIdNotPositive_findAllMessages_returnsUnprocessableContent() throws Exception {
+        for (String afterMessageId : List.of("0", "-1")) {
+            mockMvc.perform(get(MESSAGES_URL, ROOM_ID)
+                            .param("afterMessageId", afterMessageId)
+                            .with(authenticatedUser()))
+                    .andExpect(status().isUnprocessableContent());
+        }
+
+        verifyNoInteractions(anonymousMessageService);
+    }
+
+    @Test
+    void afterMessageIdNotNumber_findAllMessages_returnsBadRequest() throws Exception {
+        mockMvc.perform(get(MESSAGES_URL, ROOM_ID)
+                        .param("afterMessageId", "abc")
+                        .with(authenticatedUser()))
+                .andExpect(status().isBadRequest());
 
         verifyNoInteractions(anonymousMessageService);
     }

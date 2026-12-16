@@ -1,13 +1,17 @@
 package kr.ktb.zura.needu.anonymouschat.dto.request;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 
 public record AnonymousMessageSearchCondition(
         String cursor,
         @Min(AnonymousMessageSearchCondition.MIN_PAGE_SIZE)
         @Max(AnonymousMessageSearchCondition.MAX_PAGE_SIZE)
-        Integer size
+        Integer size,
+        @Positive
+        Long afterMessageId
 ) {
 
     private static final int MIN_PAGE_SIZE = 1;
@@ -18,5 +22,10 @@ public record AnonymousMessageSearchCondition(
         if (size == null) {
             size = DEFAULT_PAGE_SIZE;
         }
+    }
+
+    @AssertTrue
+    public boolean isSingleDirection() {
+        return cursor == null || afterMessageId == null;
     }
 }
