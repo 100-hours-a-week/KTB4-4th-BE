@@ -693,16 +693,38 @@ class AiChatFacadeTest {
 
         var order = inOrder(aiChatEventPublisher, aiChatClient, aiReplyJobService, aiConversationLock);
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ACCEPTED,
-                new AiChatAcceptedEvent(USER_MESSAGE_ID, CLIENT_MESSAGE_ID));
+                new AiChatAcceptedEvent(USER_MESSAGE_ID, ATTEMPT, CLIENT_MESSAGE_ID));
         order.verify(aiChatClient).streamMessage(eq(USER_ID), eq(ROOM_ID), eq(USER_MESSAGE_ID), eq(USER_CONTENT), any());
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.DELTA,
-                new AiChatDeltaEvent(USER_MESSAGE_ID, 0, AI_CONTENT));
+                new AiChatDeltaEvent(USER_MESSAGE_ID, ATTEMPT, 0, AI_CONTENT));
         order.verify(aiReplyJobService).commitReply(JOB_ID, ATTEMPT, AI_CONTENT, 5, false, PURGE_AT);
         order.verify(aiConversationLock).unlock(LOCK_HANDLE);
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.COMPLETED,
                 new AiChatCompletedEvent(USER_MESSAGE_ID, AI_MESSAGE_ID, AI_CONTENT, 5, false));
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.DONE,
                 new AiChatDoneEvent(USER_MESSAGE_ID));
+    }
+
+    @Test
+    void retakenJob_sendMessage_publishesAcceptedAndDeltaWithTakenAttempt() {
+        int retakenAttempt = ATTEMPT + 1;
+        givenNewMessage();
+        givenTakeResult(new AiReplyJobTakeResult(AiReplyJobTakeResult.Outcome.TAKEN, JOB_ID, ROOM_ID, USER_ID,
+                USER_MESSAGE_ID, LOCK_TOKEN, retakenAttempt, message(USER_MESSAGE_ID, null)));
+        given(streamMessageCall())
+                .willAnswer(streamReply(sendMessageResponse(AI_CONTENT)));
+        given(aiReplyJobService.commitReply(JOB_ID, retakenAttempt, AI_CONTENT, 5, false, PURGE_AT))
+                .willReturn(AiReplyCommitResult.saved(message(AI_MESSAGE_ID, USER_MESSAGE_ID)));
+
+        aiChatFacade.sendMessage(USER_ID, ROOM_ID, sendMessageRequest());
+
+        var order = inOrder(aiChatEventPublisher);
+        order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ACCEPTED,
+                new AiChatAcceptedEvent(USER_MESSAGE_ID, retakenAttempt, CLIENT_MESSAGE_ID));
+        order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.DELTA,
+                new AiChatDeltaEvent(USER_MESSAGE_ID, retakenAttempt, 0, AI_CONTENT));
+        order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.COMPLETED,
+                new AiChatCompletedEvent(USER_MESSAGE_ID, AI_MESSAGE_ID, AI_CONTENT, 5, false));
     }
 
     @Test
@@ -739,7 +761,7 @@ class AiChatFacadeTest {
         aiChatFacade.sendMessage(USER_ID, ROOM_ID, sendMessageRequest());
 
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, CommonErrorCode.COMMON_INTERNAL_SERVER_ERROR.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, CommonErrorCode.COMMON_INTERNAL_SERVER_ERROR.getMessage(), true, false));
         verify(aiChatEventPublisher, never()).publish(eq(ROOM_ID), eq(AiChatEventType.COMPLETED), any());
         verify(aiConversationLock).unlock(LOCK_HANDLE);
         verify(aiReplyJobService).failTakenJob(JOB_ID, ATTEMPT, CommonErrorCode.COMMON_INTERNAL_SERVER_ERROR.name());
@@ -756,11 +778,11 @@ class AiChatFacadeTest {
         assertThat(result.isAccepted()).isTrue();
         var order = inOrder(aiChatEventPublisher, aiGenerationStateService, aiConversationLock);
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ACCEPTED,
-                new AiChatAcceptedEvent(USER_MESSAGE_ID, CLIENT_MESSAGE_ID));
+                new AiChatAcceptedEvent(USER_MESSAGE_ID, ATTEMPT, CLIENT_MESSAGE_ID));
         order.verify(aiGenerationStateService).finishGenerating(ROOM_ID, USER_MESSAGE_ID);
         order.verify(aiConversationLock).unlock(LOCK_HANDLE);
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_SERVER_UNAVAILABLE.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_SERVER_UNAVAILABLE.getMessage(), true, false));
         order.verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.DONE,
                 new AiChatDoneEvent(USER_MESSAGE_ID));
         verify(aiChatEventPublisher, never()).publish(eq(ROOM_ID), eq(AiChatEventType.DELTA), any());
@@ -777,7 +799,7 @@ class AiChatFacadeTest {
 
         verify(aiChatRoomService).expireRoom(ROOM_ID);
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_SESSION_NOT_FOUND.getMessage(), false, true));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_SESSION_NOT_FOUND.getMessage(), false, true));
         verify(aiReplyJobService, never()).commitReply(anyLong(), anyInt(), any(), anyInt(), anyBoolean(), any());
     }
 
@@ -790,7 +812,7 @@ class AiChatFacadeTest {
         aiChatFacade.sendMessage(USER_ID, ROOM_ID, sendMessageRequest());
 
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_TURN_IN_PROGRESS.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_TURN_IN_PROGRESS.getMessage(), true, false));
         verify(aiChatRoomService, never()).expireRoom(anyLong());
     }
 
@@ -1221,7 +1243,7 @@ class AiChatFacadeTest {
         assertThat(result.isAccepted()).isTrue();
         verify(aiConversationLock).unlock(LOCK_HANDLE);
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_SERVER_UNAVAILABLE.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_SERVER_UNAVAILABLE.getMessage(), true, false));
     }
 
     @Test
@@ -1297,7 +1319,7 @@ class AiChatFacadeTest {
         verifyNoInteractions(aiChatClient);
         verify(aiReplyJobService).failTakenJob(JOB_ID, ATTEMPT, AiChatErrorCode.AICHAT_INPUT_LOCKED.name());
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_INPUT_LOCKED.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_INPUT_LOCKED.getMessage(), true, false));
         verify(aiConversationLock).unlock(LOCK_HANDLE);
     }
 
@@ -1328,7 +1350,7 @@ class AiChatFacadeTest {
 
         verifyNoInteractions(aiChatClient);
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, CommonErrorCode.COMMON_SERVICE_UNAVAILABLE.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, CommonErrorCode.COMMON_SERVICE_UNAVAILABLE.getMessage(), true, false));
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.DONE, new AiChatDoneEvent(USER_MESSAGE_ID));
         verify(aiGenerationStateService).finishGenerating(ROOM_ID, USER_MESSAGE_ID);
         verify(aiConversationLock).unlock(LOCK_HANDLE);
@@ -1785,7 +1807,7 @@ class AiChatFacadeTest {
 
     private void verifyInvalidResponseError() {
         verify(aiChatEventPublisher).publish(ROOM_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_INVALID_RESPONSE.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_INVALID_RESPONSE.getMessage(), true, false));
         verify(aiReplyJobService, never()).commitReply(anyLong(), anyInt(), any(), anyInt(), anyBoolean(), any());
         verify(aiConversationLock).unlock(LOCK_HANDLE);
     }

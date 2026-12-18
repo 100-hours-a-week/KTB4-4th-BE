@@ -19,18 +19,20 @@ public class AiChatTurnEvents {
 
     private final AiChatEventPublisher publisher;
     private final Long conversationId;
+    private final int attempt;
     private Long userMessageId;
     private int nextDeltaIndex;
     private boolean publishFailed;
 
-    public AiChatTurnEvents(AiChatEventPublisher publisher, Long conversationId) {
+    public AiChatTurnEvents(AiChatEventPublisher publisher, Long conversationId, int attempt) {
         this.publisher = publisher;
         this.conversationId = conversationId;
+        this.attempt = attempt;
     }
 
     public static AiChatTurnEvents ofAcceptedTurn(AiChatEventPublisher publisher, Long conversationId,
-                                                  Long userMessageId) {
-        AiChatTurnEvents turnEvents = new AiChatTurnEvents(publisher, conversationId);
+                                                  Long userMessageId, int attempt) {
+        AiChatTurnEvents turnEvents = new AiChatTurnEvents(publisher, conversationId, attempt);
         turnEvents.userMessageId = userMessageId;
         return turnEvents;
     }
@@ -38,11 +40,11 @@ public class AiChatTurnEvents {
     public void accept(Long userMessageId, UUID clientMessageId) {
         this.userMessageId = userMessageId;
         this.nextDeltaIndex = 0;
-        publish(AiChatEventType.ACCEPTED, new AiChatAcceptedEvent(userMessageId, clientMessageId));
+        publish(AiChatEventType.ACCEPTED, new AiChatAcceptedEvent(userMessageId, attempt, clientMessageId));
     }
 
     public void publishDelta(String text) {
-        publish(AiChatEventType.DELTA, new AiChatDeltaEvent(userMessageId, nextDeltaIndex++, text));
+        publish(AiChatEventType.DELTA, new AiChatDeltaEvent(userMessageId, attempt, nextDeltaIndex++, text));
     }
 
     public void complete(AiChatCompletedEvent completed) {
@@ -72,7 +74,7 @@ public class AiChatTurnEvents {
         boolean restartRequired = errorCode instanceof AiChatErrorCode aiChatErrorCode
                 && aiChatErrorCode.isSessionGone();
         boolean retryable = !restartRequired && errorCode != AiChatErrorCode.AICHAT_AUTHENTICATION_FAILED;
-        return new AiChatErrorEvent(userMessageId, errorCode.getMessage(), retryable, restartRequired);
+        return new AiChatErrorEvent(userMessageId, attempt, errorCode.getMessage(), retryable, restartRequired);
     }
 
     private void publish(AiChatEventType type, Object data) {
