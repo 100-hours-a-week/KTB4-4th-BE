@@ -27,10 +27,11 @@ class AiChatTurnEventsTest {
 
     private static final Long CONVERSATION_ID = 101L;
     private static final Long USER_MESSAGE_ID = 201L;
+    private static final int ATTEMPT = 2;
     private static final UUID CLIENT_MESSAGE_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
 
     private final AiChatEventPublisher publisher = mock(AiChatEventPublisher.class);
-    private final AiChatTurnEvents turnEvents = new AiChatTurnEvents(publisher, CONVERSATION_ID);
+    private final AiChatTurnEvents turnEvents = new AiChatTurnEvents(publisher, CONVERSATION_ID, ATTEMPT);
 
     @Test
     void repliedTurn_complete_publishesAcceptedDeltasCompletedAndDoneInOrder() {
@@ -42,9 +43,9 @@ class AiChatTurnEventsTest {
 
         InOrder order = inOrder(publisher);
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.ACCEPTED,
-                new AiChatAcceptedEvent(USER_MESSAGE_ID, CLIENT_MESSAGE_ID));
+                new AiChatAcceptedEvent(USER_MESSAGE_ID, ATTEMPT, CLIENT_MESSAGE_ID));
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.DELTA,
-                new AiChatDeltaEvent(USER_MESSAGE_ID, 0, "좋아요"));
+                new AiChatDeltaEvent(USER_MESSAGE_ID, ATTEMPT, 0, "좋아요"));
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.COMPLETED, completed);
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.DONE,
                 new AiChatDoneEvent(USER_MESSAGE_ID));
@@ -60,11 +61,11 @@ class AiChatTurnEventsTest {
 
         InOrder order = inOrder(publisher);
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.DELTA,
-                new AiChatDeltaEvent(USER_MESSAGE_ID, 0, "안녕"));
+                new AiChatDeltaEvent(USER_MESSAGE_ID, ATTEMPT, 0, "안녕"));
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.DELTA,
-                new AiChatDeltaEvent(USER_MESSAGE_ID, 1, "하세"));
+                new AiChatDeltaEvent(USER_MESSAGE_ID, ATTEMPT, 1, "하세"));
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.DELTA,
-                new AiChatDeltaEvent(USER_MESSAGE_ID, 2, "요"));
+                new AiChatDeltaEvent(USER_MESSAGE_ID, ATTEMPT, 2, "요"));
         verify(publisher, times(3)).publish(eq(CONVERSATION_ID), eq(AiChatEventType.DELTA), any());
     }
 
@@ -76,7 +77,7 @@ class AiChatTurnEventsTest {
 
         InOrder order = inOrder(publisher);
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_SERVER_UNAVAILABLE.getMessage(), true, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_SERVER_UNAVAILABLE.getMessage(), true, false));
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.DONE,
                 new AiChatDoneEvent(USER_MESSAGE_ID));
     }
@@ -88,7 +89,7 @@ class AiChatTurnEventsTest {
         turnEvents.fail(new BusinessException(AiChatErrorCode.AICHAT_SESSION_NOT_FOUND));
 
         verify(publisher).publish(CONVERSATION_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_SESSION_NOT_FOUND.getMessage(), false, true));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_SESSION_NOT_FOUND.getMessage(), false, true));
     }
 
     @Test
@@ -98,7 +99,8 @@ class AiChatTurnEventsTest {
         turnEvents.fail(new BusinessException(AiChatErrorCode.AICHAT_AUTHENTICATION_FAILED));
 
         verify(publisher).publish(CONVERSATION_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, AiChatErrorCode.AICHAT_AUTHENTICATION_FAILED.getMessage(), false, false));
+                USER_MESSAGE_ID, ATTEMPT, AiChatErrorCode.AICHAT_AUTHENTICATION_FAILED.getMessage(), false,
+                false));
     }
 
     @Test
@@ -108,7 +110,7 @@ class AiChatTurnEventsTest {
         turnEvents.fail(new TooManyRequestsException(10));
 
         verify(publisher).publish(CONVERSATION_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.", true, false));
+                USER_MESSAGE_ID, ATTEMPT, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.", true, false));
     }
 
     @Test
@@ -118,7 +120,7 @@ class AiChatTurnEventsTest {
         turnEvents.fail(new IllegalStateException("db down"));
 
         verify(publisher).publish(CONVERSATION_ID, AiChatEventType.ERROR, new AiChatErrorEvent(
-                USER_MESSAGE_ID, "요청을 처리하지 못했습니다.", true, false));
+                USER_MESSAGE_ID, ATTEMPT, "요청을 처리하지 못했습니다.", true, false));
     }
 
     @Test
@@ -133,7 +135,7 @@ class AiChatTurnEventsTest {
     void turnAcceptedByPreviousDelivery_ofAcceptedTurn_publishesCompletedAndDoneWithoutAccepted() {
         AiChatCompletedEvent completed = new AiChatCompletedEvent(USER_MESSAGE_ID, 202L, "좋아요", 10, false);
 
-        AiChatTurnEvents.ofAcceptedTurn(publisher, CONVERSATION_ID, USER_MESSAGE_ID).complete(completed);
+        AiChatTurnEvents.ofAcceptedTurn(publisher, CONVERSATION_ID, USER_MESSAGE_ID, ATTEMPT).complete(completed);
 
         InOrder order = inOrder(publisher);
         order.verify(publisher).publish(CONVERSATION_ID, AiChatEventType.COMPLETED, completed);

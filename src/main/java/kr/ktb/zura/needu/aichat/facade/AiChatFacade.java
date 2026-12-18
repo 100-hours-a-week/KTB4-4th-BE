@@ -353,13 +353,13 @@ public class AiChatFacade {
                 .orElseThrow(() -> new IllegalStateException(
                         "AI reply not found for succeeded job. jobId=" + job.jobId()));
         finishReply(job.conversationId(), job.userMessageId(), toLock(job));
-        AiChatTurnEvents.ofAcceptedTurn(aiChatEventPublisher, job.conversationId(), job.userMessageId())
+        AiChatTurnEvents.ofAcceptedTurn(aiChatEventPublisher, job.conversationId(), job.userMessageId(), job.attempt())
                 .complete(AiChatCompletedEvent.from(reply));
     }
 
     private void finishGivenUpJob(AiReplyJobTakeResult job) {
         finishReply(job.conversationId(), job.userMessageId(), toLock(job));
-        AiChatTurnEvents.ofAcceptedTurn(aiChatEventPublisher, job.conversationId(), job.userMessageId())
+        AiChatTurnEvents.ofAcceptedTurn(aiChatEventPublisher, job.conversationId(), job.userMessageId(), job.attempt())
                 .fail(new BusinessException(CommonErrorCode.COMMON_SERVICE_UNAVAILABLE));
     }
 
@@ -368,7 +368,7 @@ public class AiChatFacade {
         Long conversationId = job.conversationId();
         Long userMessageId = job.userMessageId();
         AiConversationLock.Handle lock = toLock(job);
-        AiChatTurnEvents turnEvents = new AiChatTurnEvents(aiChatEventPublisher, conversationId);
+        AiChatTurnEvents turnEvents = new AiChatTurnEvents(aiChatEventPublisher, conversationId, job.attempt());
         AiReplyCommitResult committed;
         try {
             if (!aiConversationLock.ensure(lock)) {

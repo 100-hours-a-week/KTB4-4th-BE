@@ -23,7 +23,7 @@ class AiChatEventPublisherTest {
         AiChatEventPublisher publisher = new AiChatEventPublisher(
                 redisTemplate, jsonMapper, new RedisKeyGenerator("needu:test"));
 
-        publisher.publish(101L, AiChatEventType.DELTA, new AiChatDeltaEvent(201L, 0, "좋"));
+        publisher.publish(101L, AiChatEventType.DELTA, new AiChatDeltaEvent(201L, 2, 0, "좋"));
 
         ArgumentCaptor<String> payloadCaptor = ArgumentCaptor.forClass(String.class);
         verify(redisTemplate).convertAndSend(eq("needu:test:aichat:events"), payloadCaptor.capture());
@@ -31,6 +31,7 @@ class AiChatEventPublisherTest {
         assertThat(payload.get("conversationId").asLong()).isEqualTo(101L);
         assertThat(payload.get("type").asString()).isEqualTo("DELTA");
         assertThat(payload.get("data").get("userMessageId").asLong()).isEqualTo(201L);
+        assertThat(payload.get("data").get("attempt").asInt()).isEqualTo(2);
         assertThat(payload.get("data").get("index").asInt()).isZero();
         assertThat(payload.get("data").get("text").asString()).isEqualTo("좋");
     }
